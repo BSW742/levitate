@@ -432,13 +432,13 @@
         </div>
 
         <div class="sb-body">
+          <div id="sb-base" hidden></div>
           <div id="sb-rows" class="sb-rows"></div>
           <div class="sb-tools">
             <button type="button" id="sb-add" class="sb-add">+ Add a line</button>
             <button type="button" id="sb-copy" class="sb-copy" hidden></button>
           </div>
-          <p id="sb-passive" class="sb-warn" hidden></p>
-          <p class="sb-note">Each line is a piece of work you can see &mdash; a project, a retainer, a job in the pipe. The month's figure is their total. Revenue opens on the month's <strong>Passive</strong> figure, so what you add is on top of what already recurs.</p>
+          <p class="sb-note">Each line is a piece of work you can see &mdash; a project, a retainer, a job in the pipe. For <strong>Revenue</strong> the month's figure is the Passive line above plus the work you list; Passive is read off its own column, so it is typed in one place only.</p>
         </div>
 
         <div class="sb-foot">
@@ -5114,11 +5114,38 @@ tr.is-fwd-open .sales-calc { box-shadow: inset 1px 0 0 #e6e2da, inset 0 1px 0 #c
 .sales-legend .sl-fwd::before { background: #f0ece3; border-color: #cfc8ba; }
 
 .sales-build.is-base span { color: #b5b0a9; font-weight: 600; }
+.sb-base-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  margin-bottom: 10px; padding: 11px 13px; border-radius: 10px;
+  background: #f6f4ef; border: 1px solid #ebe7df;
+}
+.sb-base-l {
+  display: flex; flex-direction: column; gap: 2px;
+  font-size: 13px; font-weight: 700; color: #57534e;
+}
+.sb-base-l i {
+  font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: #b5b0a9;
+}
+.sb-base-row b { font-size: 15px; font-weight: 700; color: #12100e; font-variant-numeric: tabular-nums; }
 .sb-warn {
   margin: 12px 0 0; padding: 9px 12px; border-radius: 9px;
   background: #fdf8e8; border: 1px solid #efe3c2;
   font-size: 11.5px; line-height: 1.5; color: #8a6f22;
 }
+.sales-flag {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin: 22px 0 0; padding: 13px 16px; border-radius: 11px;
+  background: #fdf8e8; border: 1px solid #efe3c2;
+  font-size: 12.5px; line-height: 1.55; color: #8a6f22;
+}
+.sales-flag b { font-weight: 700; color: #6f5917; }
+.sales-flag button {
+  margin-left: auto; height: 26px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid #e0cf9a; background: transparent; color: #8a6f22;
+  font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.sales-flag button:hover { background: #f7eccb; }
 .sales-hint { margin: 14px 2px 0; font-size: 11.5px; line-height: 1.6; color: #b5b0a9; }
 
 /* ---- What it pays you: the sheet's year, halved and taxed ---- */
@@ -6047,6 +6074,11 @@ body.plays-mode .board { display: none !important; }
        means a figure that was simply typed - older cells, and the three
        lines that are still keyed. */
     items?: SalesItem[];
+    /* Revenue only: the listed items are the work SOLD ON TOP of that
+       month's Passive figure, and the figure shown is passive + those.
+       Absent means a cell from before this existed, whose value stands on
+       its own - adding passive to one of those would invent money. */
+    base?: 'passive';
     createdAt: number;
     updatedAt?: number;
   }
@@ -9842,11 +9874,14 @@ body.plays-mode .board { display: none !important; }
      column totals and NP keep working off value exactly as they did when
      every box was keyed. An empty list is an emptied box, tombstone and
      all, for the same reason a cleared input is. */
-  function setSalesBreakdown(month: string, line: string, items: SalesItem[]) {
+  function setSalesBreakdown(month: string, line: string, items: SalesItem[], base?: 'passive') {
     const id = salesCellId(month, line);
     const cells = getSales();
     const i = cells.findIndex(c => c.id === id);
-    if (!items.length) {
+    /* An emptied Revenue breakdown still has a passive base behind it, so the
+       cell stays - at zero work - rather than being tombstoned back to a
+       month that has never been touched. */
+    if (!items.length && !base) {
       if (i < 0) return;
       tombstone(id);
       cells.splice(i, 1);
@@ -9855,8 +9890,11 @@ body.plays-mode .board { display: none !important; }
       if (i >= 0) {
         cells[i].value = total;
         cells[i].items = items;
+        if (base) cells[i].base = base;
       } else {
-        cells.push({ id, month, line, value: total, items, createdAt: Date.now() });
+        const cell: SalesCell = { id, month, line, value: total, items, createdAt: Date.now() };
+        if (base) cell.base = base;
+        cells.push(cell);
       }
     }
     save();
@@ -9904,9 +9942,18 @@ body.plays-mode .board { display: none !important; }
      base that is already there. A Revenue figure of your own always wins:
      once a month has work listed in it, that list is the month. */
   function salesRevenue(month: string): number | null {
-    const own = salesValue(month, 'revenue');
-    return own !== null ? own : salesValue(month, 'passive');
+    const cell = getSales().find(c => c && c.id === salesCellId(month, 'revenue'));
+    const pas = salesValue(month, 'passive');
+    /* Assembled: the recurring part is never stored here, it is read off the
+       Passive column every time it is drawn. Edit Passive and Revenue moves
+       with it, which is the whole reason that line is not typed twice. */
+    if (cell && cell.base === 'passive') {
+      return (pas ?? 0) + (cell.items || []).reduce((t, i) => t + i.value, 0);
+    }
+    return cell ? cell.value : pas;
   }
+  const salesRevenueIsAssembled = (month: string) =>
+    !!getSales().find(c => c && c.id === salesCellId(month, 'revenue'))?.base;
   const salesRevenueIsBase = (month: string) =>
     salesValue(month, 'revenue') === null && salesValue(month, 'passive') !== null;
 
@@ -9999,6 +10046,18 @@ body.plays-mode .board { display: none !important; }
     return { salary, np, together, half, ...nzTakeHome(half) };
   }
 
+  /* A move that could not be made without changing a figure is worth more
+     on the screen than in a console nobody opens. */
+  function gdSkippedHtml(): string {
+    const raw = localStorage.getItem(GD_SKIPPED_KEY);
+    if (!raw) return '';
+    const months = raw.split(',').filter(Boolean).map(salesMonthName).join(', ');
+    return `<p class="sales-flag" id="gd-skipped"><b>${GD_LABEL} is still in Revenue for ${months}.</b>
+      Those months already carry a Passive figure of their own, so moving ${GD_LABEL} across would have
+      changed what the month adds up to. Move it by hand, or say the word and I will.
+      <button type="button" id="gd-skipped-ok">Got it</button></p>`;
+  }
+
   function salesTakeHtml(): string {
     const t = salesTakeHome();
     const yearEnd = salesMonthName(SALES_MONTHS[SALES_MONTHS.length - 1]);
@@ -10052,9 +10111,12 @@ body.plays-mode .board { display: none !important; }
 
        Revenue = 2,000,000 + cost of sales + expenses = $2,726,000
 
-     Passive opens at $90,000 and is sold up to $150,000 a month by March -
-     $1,441,000 of the year, 53% of revenue - which leaves $1,285,000 of
-     project work rather than the $2,825,000 the first cut of this needed.
+     Passive opens at $90,000 of new recurring and is sold up to $150,000 a
+     month by March, and the GD contract sits under it at $19,000 a month -
+     $1,669,000 of recurring for the year, 61% of revenue - which leaves
+     $1,057,000 of project work. GD moving out of project work and into
+     passive changes no total: it is the same money, characterised as what
+     it actually is now that it is contracted.
      Recurring passes project work in September and carries December and
      January on its own, which is the whole point of putting it in the
      engine room: the summer stops being dangerous.
@@ -10064,20 +10126,20 @@ body.plays-mode .board { display: none !important; }
      plan changes - the version below is what a browser records having
      written. Delete the year and it stays deleted. */
   const YE28_SEED_KEY = 'stiki-ye28-seeded';
-  const YE28_PLAN_VERSION = 'v3';
+  const YE28_PLAN_VERSION = 'v4';
   const YE28_PLAN: Record<string, [number, number, number, number, number]> = {
-    '2027-04': [90000, 135000, 25000, 30000, 18000],
-    '2027-05': [94000, 130000, 26000, 30000, 18000],
-    '2027-06': [99000, 125000, 27000, 30000, 18000],
-    '2027-07': [105000, 125000, 28000, 30000, 18000],
-    '2027-08': [111000, 120000, 29000, 30000, 18000],
-    '2027-09': [117000, 115000, 30000, 30000, 18000],
-    '2027-10': [123000, 110000, 31000, 30000, 18000],
-    '2027-11': [129000, 100000, 32000, 30000, 18000],
-    '2027-12': [135000, 60000, 33000, 30000, 18000],
-    '2028-01': [141000, 50000, 34000, 30000, 18000],
-    '2028-02': [147000, 110000, 35000, 30000, 18000],
-    '2028-03': [150000, 105000, 36000, 30000, 18000],
+    '2027-04': [109000, 116000, 25000, 30000, 18000],
+    '2027-05': [113000, 111000, 26000, 30000, 18000],
+    '2027-06': [118000, 106000, 27000, 30000, 18000],
+    '2027-07': [124000, 106000, 28000, 30000, 18000],
+    '2027-08': [130000, 101000, 29000, 30000, 18000],
+    '2027-09': [136000,  96000, 30000, 30000, 18000],
+    '2027-10': [142000,  91000, 31000, 30000, 18000],
+    '2027-11': [148000,  81000, 32000, 30000, 18000],
+    '2027-12': [154000,  41000, 33000, 30000, 18000],
+    '2028-01': [160000,  31000, 34000, 30000, 18000],
+    '2028-02': [166000,  91000, 35000, 30000, 18000],
+    '2028-03': [169000,  86000, 36000, 30000, 18000],
   };
 
   function seedYe28() {
@@ -10100,25 +10162,79 @@ body.plays-mode .board { display: none !important; }
        same ids, new values, which merges cleanly onto the other devices
        instead of racing a tombstone. */
     const now = Date.now();
-    const put = (month: string, line: string, value: number, items?: SalesItem[]) => {
+    const put = (month: string, line: string, value: number, items?: SalesItem[], base?: 'passive') => {
       const id = salesCellId(month, line);
       const at = cells.findIndex(c => c && c.id === id);
       const cell: SalesCell = { id, month, line, value, createdAt: at >= 0 ? cells[at].createdAt : now };
       if (items) cell.items = items;
+      if (base) cell.base = base;
       if (at >= 0) cells[at] = cell; else cells.push(cell);
     };
     for (const [month, [passive, work, cos, expenses, salary]] of Object.entries(YE28_PLAN)) {
-      put(month, 'passive', passive);
-      put(month, 'revenue', passive + work, [
-        { id: `${month}-base`, label: 'Passive', value: passive },
-        { id: `${month}-work`, label: 'Project work', value: work },
+      put(month, 'passive', passive, [
+        { id: `${month}-rec`, label: 'Recurring', value: passive - GD_MONTHLY },
+        { id: `${month}-gd`, label: GD_LABEL, value: GD_MONTHLY },
       ]);
+      // work only: the recurring half is read off the Passive column when drawn
+      put(month, 'revenue', work, [{ id: `${month}-work`, label: 'Project work', value: work }], 'passive');
       put(month, 'cos', cos);
       put(month, 'expenses', expenses);
       put(month, 'salary', salary);
     }
     localStorage.setItem(YE28_SEED_KEY, YE28_PLAN_VERSION);
     save();   // stamps the changed cells and sends them up
+  }
+
+  /* ---- GD, from one-off to contracted --------------------------------
+     GD was listed inside Revenue as though it were a project. It is a
+     contract, so it belongs in Passive - and because this is only a
+     recharacterisation, no month's total may move because of it.
+
+     That holds exactly when the month's recurring money was all inside
+     Revenue: take $19,000 out of the work and put it into Passive, and
+     revenue - now passive plus work - lands back where it was. A month
+     that already carries a Passive figure of its own cannot be settled
+     that way without guessing which of its work lines the passive money
+     was hiding in, so those are left alone and named instead. */
+  const GD_LABEL = 'GD';
+  const GD_MONTHLY = 19000;
+  const GD_FROM = '2026-12';
+  const GD_TO = '2027-03';        // YE28 is handled by the plan itself
+  const GD_MOVE_KEY = 'stiki-gd-moved';
+  const GD_SKIPPED_KEY = 'stiki-gd-skipped';
+
+  function moveGdToPassive() {
+    if (localStorage.getItem(GD_MOVE_KEY)) return;
+    const cells = getSales();
+    const months = Array.from(new Set(cells.filter(c => c && c.month >= GD_FROM && c.month <= GD_TO)
+      .map(c => c.month))).sort();
+    const moved: string[] = [], skipped: string[] = [];
+
+    for (const month of months) {
+      const rev = cells.find(c => c && c.id === salesCellId(month, 'revenue'));
+      const gd = rev?.items?.find(i => i.label.trim().toLowerCase() === GD_LABEL.toLowerCase());
+      if (!rev || !gd) continue;                       // nothing of GD's in this month
+
+      const pasCell = cells.find(c => c && c.id === salesCellId(month, 'passive'));
+      if (pasCell && pasCell.value) { skipped.push(month); continue; }
+
+      // out of the work
+      const work = rev.items!.filter(i => i !== gd);
+      rev.items = work;
+      rev.value = work.reduce((t, i) => t + i.value, 0);
+      rev.base = 'passive';
+
+      // and into the recurring line, where it shows as itself
+      const item: SalesItem = { id: `${month}-gd`, label: GD_LABEL, value: gd.value };
+      if (pasCell) { pasCell.items = [item]; pasCell.value = gd.value; }
+      else cells.push({ id: salesCellId(month, 'passive'), month, line: 'passive',
+                        value: gd.value, items: [item], createdAt: Date.now() });
+      moved.push(month);
+    }
+
+    localStorage.setItem(GD_MOVE_KEY, moved.length ? moved.join(',') : 'none');
+    if (skipped.length) localStorage.setItem(GD_SKIPPED_KEY, skipped.join(','));
+    if (moved.length) save();
   }
 
   function salesLineTotal(line: string): number {
@@ -10162,6 +10278,19 @@ body.plays-mode .board { display: none !important; }
      totals are repainted rather than re-rendered: a full renderSales() would
      rebuild the inputs mid-edit and throw away the focus Tab is handing on. */
   function paintSalesDerived(month: string) {
+    /* Revenue is assembled on the Passive figure, so typing in that column
+       moves it. Painted rather than re-rendered, for the same reason as
+       everything else here: a rebuild mid-edit eats the focus. */
+    const revBtn = document.querySelector(
+      `#sales-inner .sales-build[data-month="${month}"][data-line="revenue"]`) as HTMLElement | null;
+    if (revBtn) {
+      const r = salesRevenue(month);
+      const span = revBtn.querySelector('span');
+      if (span) span.textContent = r === null ? '—' : salesFmt(r);
+      revBtn.classList.toggle('is-empty', r === null);
+      revBtn.classList.toggle('is-base', salesRevenueIsBase(month));
+      (revBtn.closest('.sales-cell') as HTMLElement | null)?.classList.toggle('is-neg', r !== null && r < 0);
+    }
     const gpTd = document.querySelector(`#sales-inner td.is-gp[data-month="${month}"]`) as HTMLElement | null;
     if (gpTd) {
       const g = salesGp(month);
@@ -10259,7 +10388,12 @@ body.plays-mode .board { display: none !important; }
   // the amount fields carry their own $, so the figure goes in without one
   const salesNum = (v: number) => (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-NZ');
 
-  const buildTotal = () => buildRows.reduce((t, r) => t + (r.value || 0), 0);
+  /* Rows carried over from when the base was typed in by hand, so opening an
+     old month does not show the recurring money twice. */
+  const isPassiveRow = (r: SalesItem) => r.label.trim().toLowerCase() === 'passive';
+  const buildBase = () =>
+    (buildCell && buildCell.line === 'revenue' ? salesValue(buildCell.month, 'passive') : null) ?? 0;
+  const buildTotal = () => buildBase() + buildRows.reduce((t, r) => t + (r.value || 0), 0);
   const buildIsBlank = () => buildRows.every(r => !r.label.trim() && !r.value);
 
   function openSalesBuild(month: string, line: string) {
@@ -10272,15 +10406,14 @@ body.plays-mode .board { display: none !important; }
          the app, opens as its own single line rather than being thrown away. */
       : typed !== null ? [newBuildItem('', typed)] : [];
 
-    /* An untouched Revenue month opens on its recurring base, so the work
-       you add is incremental to it. Only when the month is otherwise empty:
-       a month that already lists work is yours, and dropping a line into it
-       would quietly add money you did not put there. */
-    const base = line === 'revenue' && !items.length && typed === null
-      ? salesValue(month, 'passive') : null;
-    if (base !== null) buildRows = [newBuildItem('Passive', base)];
+    /* The recurring base is not a row you can type in: it is that month's
+       Passive figure, shown above the work and read off the column every
+       time this opens. Editing it here would be editing the same number in
+       two places. */
+    if (line === 'revenue') buildRows = buildRows.filter(r => !isPassiveRow(r));
 
     if (!buildRows.length) buildRows.push(newBuildItem());
+    renderBuildBase();
 
     (document.getElementById('sb-title') as HTMLElement).textContent =
       `${salesLineLabel(line)} \u2014 ${salesMonthName(month)}`;
@@ -10302,7 +10435,8 @@ body.plays-mode .board { display: none !important; }
     const items = buildRows
       .map(r => ({ id: r.id, label: r.label.trim(), value: r.value || 0 }))
       .filter(r => r.label || r.value);
-    setSalesBreakdown(month, line, items);
+    // revenue is assembled on the passive line from here on
+    setSalesBreakdown(month, line, items, line === 'revenue' ? 'passive' : undefined);
     closeSalesBuild();
     renderSales();
   }
@@ -10329,6 +10463,20 @@ body.plays-mode .board { display: none !important; }
     const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
     const items = salesItems(prev, buildCell.line);
     return items.length ? { month: prev, items } : null;
+  }
+
+  function renderBuildBase() {
+    const el = document.getElementById('sb-base');
+    if (!el) return;
+    const show = !!buildCell && buildCell.line === 'revenue';
+    el.hidden = !show;
+    if (!show) return;
+    const v = buildBase();
+    el.innerHTML = `
+      <div class="sb-base-row">
+        <span class="sb-base-l">Passive<i>from the Passive column</i></span>
+        <b>${v ? salesFmt(v) : '—'}</b>
+      </div>`;
   }
 
   function renderBuildRows() {
@@ -10366,7 +10514,6 @@ body.plays-mode .board { display: none !important; }
         rowOf().value = parsed ?? 0;
         updateBuildTotal();
         syncBuildCarry();
-        syncBuildPassive();
       });
       inp.addEventListener('focus', () => inp.select());
       inp.addEventListener('blur', () => {
@@ -10387,7 +10534,6 @@ body.plays-mode .board { display: none !important; }
 
     updateBuildTotal();
     syncBuildCarry();
-    syncBuildPassive();
   }
 
   function addBuildRow() {
@@ -10395,19 +10541,6 @@ body.plays-mode .board { display: none !important; }
     renderBuildRows();
     const rows = document.querySelectorAll('#sb-rows .sb-row input.sb-label');
     (rows[rows.length - 1] as HTMLInputElement | undefined)?.focus();
-  }
-
-  /* The Passive line here is a copy taken when the month was first built.
-     Change the Passive column afterwards and the two disagree - which is
-     allowed, but should never be a surprise. */
-  function syncBuildPassive() {
-    const el = document.getElementById('sb-passive') as HTMLElement | null;
-    if (!el || !buildCell) return;
-    const col = buildCell.line === 'revenue' ? salesValue(buildCell.month, 'passive') : null;
-    const row = buildRows.find(r => r.label.trim().toLowerCase() === 'passive');
-    const drift = col !== null && !!row && row.value !== col;
-    el.hidden = !drift;
-    if (drift) el.textContent = `Passive is ${salesFmt(col!)} this month, but the line here says ${salesFmt(row!.value)}.`;
   }
 
   function syncBuildCarry() {
@@ -10530,12 +10663,18 @@ body.plays-mode .board { display: none !important; }
           </tr>
         </tfoot>
       </table>
+      ${gdSkippedHtml()}
       <div id="sales-take-wrap">${salesTakeHtml()}</div>
       <p class="sales-hint"><strong>Revenue</strong> and <strong>Passive</strong> open a breakdown &mdash; list the projects and work you can see, and the month's figure is their total. A month with nothing listed takes its Revenue from <strong>Passive</strong>, and opening it starts you on that base, so the forecast is built up incrementally. The rest are typed: <strong>Tab</strong> moves across, <strong>Enter</strong> moves down, <strong>Esc</strong> undoes. Two columns are worked out rather than typed: <strong>Gross Profit</strong> is Revenue less Cost of Sales, and <strong>NP</strong> is Gross Profit less Expenses less Salary &mdash; click NP to see what a year of months like that one is worth to you. <strong>Passive</strong> is the part of Revenue that recurs, so it sits inside the top line rather than adding to it. The only other sums are the year totals along the bottom.</p>`;
 
     /* Inputs and breakdown buttons together, in the order they sit in the
        grid, so Tab and Enter still walk the sheet as one surface even
        though two of the five columns are no longer typed into. */
+    document.getElementById('gd-skipped-ok')?.addEventListener('click', () => {
+      localStorage.removeItem(GD_SKIPPED_KEY);
+      document.getElementById('gd-skipped')?.remove();
+    });
+
     root.querySelectorAll('.sales-np-open').forEach(b => b.addEventListener('click', () =>
       openNpPotential((b as HTMLElement).dataset.month!)));
 
@@ -12747,6 +12886,7 @@ body.plays-mode .board { display: none !important; }
     /* After the baseline and after the merge: by here we know whether any
        device has already put figures into that year. */
     seedYe28();
+    moveGdToPassive();
 
     // ?view= (arriving from the PDA nav) beats the remembered mode
     const urlView = new URLSearchParams(location.search).get('view');
