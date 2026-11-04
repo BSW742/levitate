@@ -10186,55 +10186,58 @@ body.plays-mode .board { display: none !important; }
   }
 
   /* ---- GD, from one-off to contracted --------------------------------
-     GD was listed inside Revenue as though it were a project. It is a
-     contract, so it belongs in Passive - and because this is only a
-     recharacterisation, no month's total may move because of it.
-
-     That holds exactly when the month's recurring money was all inside
-     Revenue: take $19,000 out of the work and put it into Passive, and
-     revenue - now passive plus work - lands back where it was. A month
-     that already carries a Passive figure of its own cannot be settled
-     that way without guessing which of its work lines the passive money
-     was hiding in, so those are left alone and named instead. */
+     GD is a contract, so it is a line on Passive from December 2026 -
+     every month, alongside whatever recurring money is already there -
+     and it comes out of the Revenue breakdowns where it was listed as a
+     project, so it is counted once rather than twice. YE28 carries it
+     through the plan instead, which already has it in Passive. */
   const GD_LABEL = 'GD';
   const GD_MONTHLY = 19000;
-  const GD_FROM = '2026-12';
-  const GD_TO = '2027-03';        // YE28 is handled by the plan itself
+  const GD_MONTHS = ['2026-12', '2027-01', '2027-02', '2027-03'];
   const GD_MOVE_KEY = 'stiki-gd-moved';
+  const GD_MOVE_VERSION = 'v2';
   const GD_SKIPPED_KEY = 'stiki-gd-skipped';
+  const isGdLine = (label: string) => /\bgd\b/i.test(label || '');
 
   function moveGdToPassive() {
-    if (localStorage.getItem(GD_MOVE_KEY)) return;
+    if (localStorage.getItem(GD_MOVE_KEY) === GD_MOVE_VERSION) return;
     const cells = getSales();
-    const months = Array.from(new Set(cells.filter(c => c && c.month >= GD_FROM && c.month <= GD_TO)
-      .map(c => c.month))).sort();
-    const moved: string[] = [], skipped: string[] = [];
+    let changed = false;
 
-    for (const month of months) {
+    for (const month of GD_MONTHS) {
+      /* On to Passive: its own line, added to whatever is already there,
+         and never a second time. */
+      const pasId = salesCellId(month, 'passive');
+      const pas = cells.find(c => c && c.id === pasId);
+      if (!pas) {
+        cells.push({ id: pasId, month, line: 'passive', value: GD_MONTHLY, createdAt: Date.now(),
+                     items: [{ id: `${month}-gd`, label: GD_LABEL, value: GD_MONTHLY }] });
+        changed = true;
+      } else if (!(pas.items || []).some(i => isGdLine(i.label))) {
+        const items = pas.items && pas.items.length
+          ? [...pas.items]
+          : (pas.value ? [{ id: `${month}-rec`, label: 'Recurring', value: pas.value }] : []);
+        items.push({ id: `${month}-gd`, label: GD_LABEL, value: GD_MONTHLY });
+        pas.items = items;
+        pas.value = items.reduce((t, i) => t + i.value, 0);
+        changed = true;
+      }
+
+      /* Out of Revenue, so the same money is not counted twice. What is
+         left is the work, which sits on top of the Passive line. */
       const rev = cells.find(c => c && c.id === salesCellId(month, 'revenue'));
-      const gd = rev?.items?.find(i => i.label.trim().toLowerCase() === GD_LABEL.toLowerCase());
-      if (!rev || !gd) continue;                       // nothing of GD's in this month
-
-      const pasCell = cells.find(c => c && c.id === salesCellId(month, 'passive'));
-      if (pasCell && pasCell.value) { skipped.push(month); continue; }
-
-      // out of the work
-      const work = rev.items!.filter(i => i !== gd);
-      rev.items = work;
-      rev.value = work.reduce((t, i) => t + i.value, 0);
-      rev.base = 'passive';
-
-      // and into the recurring line, where it shows as itself
-      const item: SalesItem = { id: `${month}-gd`, label: GD_LABEL, value: gd.value };
-      if (pasCell) { pasCell.items = [item]; pasCell.value = gd.value; }
-      else cells.push({ id: salesCellId(month, 'passive'), month, line: 'passive',
-                        value: gd.value, items: [item], createdAt: Date.now() });
-      moved.push(month);
+      const gd = rev?.items?.find(i => isGdLine(i.label));
+      if (rev && gd) {
+        const work = rev.items!.filter(i => i !== gd);
+        rev.items = work;
+        rev.value = work.reduce((t, i) => t + i.value, 0);
+        rev.base = 'passive';
+        changed = true;
+      }
     }
 
-    localStorage.setItem(GD_MOVE_KEY, moved.length ? moved.join(',') : 'none');
-    if (skipped.length) localStorage.setItem(GD_SKIPPED_KEY, skipped.join(','));
-    if (moved.length) save();
+    localStorage.removeItem(GD_SKIPPED_KEY);   // nothing is skipped any more
+    if (changed) { localStorage.setItem(GD_MOVE_KEY, GD_MOVE_VERSION); save(); }
   }
 
   function salesLineTotal(line: string): number {
