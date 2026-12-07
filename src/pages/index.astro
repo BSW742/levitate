@@ -5446,18 +5446,21 @@ body.experiments-mode .board { display: none !important; }
 .xp-sheet th.is-status { width: 136px; }
 .xp-sheet th.xp-end { width: 42px; }
 
-.xp-sheet tbody td { padding: 0; vertical-align: top; border-top: 1px solid #f3f0e9; }
+/* Everything in a row sits on the row's middle. A wrapping assumption is
+   what makes a row tall, and a name, a number and three pills left at the
+   top of that space read as a different row from the sentence beside them. */
+.xp-sheet tbody td { padding: 0; vertical-align: middle; border-top: 1px solid #f3f0e9; }
 .xp-sheet tbody tr:first-child td { border-top: none; }
 .xp-sheet tbody tr:hover td { background: #fdfcf8; }
 
 td.xp-num {
-  padding: 19px 0 0; text-align: center;
+  padding: 0; text-align: center;
   font-size: 11.5px; font-weight: 600; color: #cdc8bf;
   font-variant-numeric: tabular-nums;
 }
 
 .xp-cell > div {
-  padding: 13px 14px; min-height: 48px;
+  padding: 14px; min-height: 20px;
   font-size: 13.5px; line-height: 1.5; color: #57534e;
   border-radius: 7px; outline: none;
   transition: background .12s, box-shadow .12s;
@@ -5469,7 +5472,7 @@ td.xp-num {
 
 /* The three pills. Clicking one steps it to the next value - no menu,
    because every column here has three or four settings and no more. */
-td.xp-pick { padding: 13px 10px; }
+td.xp-pick { padding: 10px; }
 .xp-pill {
   display: inline-flex; align-items: center; height: 25px; padding: 0 12px;
   border: none; border-radius: 999px; cursor: pointer;
@@ -5490,7 +5493,7 @@ tr.is-answered .xp-cell > div { color: #a8a29a; }
 tr.is-answered .xp-cell.is-name > div { color: #57534e; }
 tr.is-answered td.xp-num { color: #ded9d0; }
 
-td.xp-end { padding: 14px 10px 0 0; text-align: right; }
+td.xp-end { padding: 0 10px 0 0; text-align: right; }
 .xp-del {
   width: 24px; height: 24px; flex: none;
   border: none; border-radius: 50%; background: transparent;
