@@ -42,6 +42,7 @@
         <div id="mode-toggle">
           <button class="mode-btn" data-mode="sales">Sales</button>
           <button class="mode-btn active" data-mode="goals">Goals</button>
+          <button class="mode-btn" data-mode="experiments">Experiments</button>
           <button class="mode-btn" data-mode="funnel">Funnel</button>
           <button class="mode-btn" data-mode="opps">Opps</button>
           <button class="mode-btn" data-mode="deals">Deals</button>
@@ -192,6 +193,20 @@
       <div id="goals-view">
         <div id="goals-head"><span id="goals-count"></span></div>
         <div id="goals-grid"></div>
+      </div>
+
+      <!-- Experiments View: the beliefs the plan rests on, and the cheapest
+           way to find out each one is wrong -->
+      <div id="experiments-view">
+        <div id="xp-bar">
+          <div class="xp-title">
+            <i>Days 30&ndash;90</i>
+            <b>Prove it wrong</b>
+          </div>
+          <span id="xp-count"></span>
+          <button id="add-experiment" class="deal-new">+ New experiment</button>
+        </div>
+        <div id="xp-inner"></div>
       </div>
 
       <!-- Minimap -->
@@ -5374,6 +5389,132 @@ tr.is-fwd .sales-np-open:hover { background: #ece7dd; }
   .sales-sheet { min-width: 720px; }
 }
 
+/* ---- Experiments: the assumptions the plan rests on -------------------
+   A sheet, like Sales, because that is what this is: one row per test, the
+   same three questions asked of each. The only colour is in the pills, and
+   it is the scale the rest of the app already uses - quiet green for cheap
+   and fast, gold for the middle, burnt orange for slow and expensive. Every
+   field is edited where it sits; four phrases and three pills do not earn
+   a modal. ---- */
+#experiments-view {
+  position: absolute; inset: 0; display: none; overflow: auto;
+  background: #f7f5f1;
+}
+#experiments-view.active { display: block; }
+body.experiments-mode #minimap, body.experiments-mode #hints,
+body.experiments-mode #props-palette, body.experiments-mode #new-note-fab { display: none !important; }
+body.experiments-mode .board { display: none !important; }
+
+#xp-bar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 18px;
+  max-width: 1340px; margin: 0 auto; padding: 78px 30px 18px;
+  background: linear-gradient(#f7f5f1 72%, rgba(247,245,241,0));
+}
+.xp-title { display: flex; flex-direction: column; gap: 1px; }
+.xp-title i {
+  font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .13em;
+  text-transform: uppercase; color: #b5b0a9;
+}
+.xp-title b { font-size: 22px; font-weight: 700; letter-spacing: -.025em; color: #12100e; }
+#xp-count {
+  font-size: 10px; font-weight: 800; letter-spacing: .11em;
+  text-transform: uppercase; color: #a8a29e; white-space: nowrap;
+}
+#add-experiment { margin-left: auto; flex: none; }
+
+#xp-inner { max-width: 1340px; margin: 0 auto; padding: 0 30px 70px; }
+
+.xp-sheet {
+  width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  background: #fffefb;
+  border: 1px solid #e9e5dd; border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(18,16,14,.04), 0 14px 30px -20px rgba(18,16,14,.3);
+  overflow: hidden;
+}
+.xp-sheet thead th {
+  padding: 13px 14px 12px;
+  border-bottom: 1px solid #e6e2da;
+  font-size: 10px; font-weight: 800; letter-spacing: .11em;
+  text-transform: uppercase; color: #8a847c;
+  text-align: left; white-space: nowrap;
+}
+.xp-sheet th.xp-num { width: 46px; }
+.xp-sheet th.is-name { width: 17%; }
+.xp-sheet th.is-who { width: 18%; }
+.xp-sheet th.is-pick { width: 108px; }
+.xp-sheet th.is-status { width: 136px; }
+.xp-sheet th.xp-end { width: 42px; }
+
+.xp-sheet tbody td { padding: 0; vertical-align: top; border-top: 1px solid #f3f0e9; }
+.xp-sheet tbody tr:first-child td { border-top: none; }
+.xp-sheet tbody tr:hover td { background: #fdfcf8; }
+
+td.xp-num {
+  padding: 19px 0 0; text-align: center;
+  font-size: 11.5px; font-weight: 600; color: #cdc8bf;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-cell > div {
+  padding: 13px 14px; min-height: 48px;
+  font-size: 13.5px; line-height: 1.5; color: #57534e;
+  border-radius: 7px; outline: none;
+  transition: background .12s, box-shadow .12s;
+}
+.xp-cell.is-name > div { font-weight: 700; color: #12100e; }
+.xp-cell > div:hover { background: #f4f1ea; }
+.xp-cell > div:focus { background: #fff; color: #12100e; box-shadow: inset 0 0 0 2px #12100e; }
+.xp-cell > div:empty::before { content: attr(data-ph); color: #cdc8bf; }
+
+/* The three pills. Clicking one steps it to the next value - no menu,
+   because every column here has three or four settings and no more. */
+td.xp-pick { padding: 13px 10px; }
+.xp-pill {
+  display: inline-flex; align-items: center; height: 25px; padding: 0 12px;
+  border: none; border-radius: 999px; cursor: pointer;
+  font-family: inherit; font-size: 11.5px; font-weight: 700;
+  white-space: nowrap; transition: filter .14s;
+}
+.xp-pill:hover { filter: brightness(.95); }
+.xp-pill:focus-visible { outline: none; box-shadow: 0 0 0 2px #12100e; }
+.xp-pill.is-good { background: #e5efe2; color: #40663a; }
+.xp-pill.is-mid  { background: #f4ecd8; color: #8a6a1c; }
+.xp-pill.is-bad  { background: #f8e4d5; color: #a3541c; }
+.xp-pill.is-flat { background: #efece4; color: #8a847c; }
+.xp-pill.is-ink  { background: #12100e; color: #fff; }
+
+/* An answered experiment has done its job: still readable, no longer
+   competing with the ones still open. */
+tr.is-answered .xp-cell > div { color: #a8a29a; }
+tr.is-answered .xp-cell.is-name > div { color: #57534e; }
+tr.is-answered td.xp-num { color: #ded9d0; }
+
+td.xp-end { padding: 14px 10px 0 0; text-align: right; }
+.xp-del {
+  width: 24px; height: 24px; flex: none;
+  border: none; border-radius: 50%; background: transparent;
+  color: #cdc8bf; font-size: 18px; line-height: 1; cursor: pointer;
+  opacity: 0; transition: opacity .14s, background .14s, color .14s;
+}
+.xp-sheet tbody tr:hover .xp-del, .xp-del:focus-visible { opacity: 1; }
+.xp-del:hover { background: #f5e7de; color: #b45309; }
+
+.xp-empty {
+  padding: 46px 34px; border-radius: 14px;
+  background: #fffefb; border: 1px solid #e9e5dd;
+  box-shadow: 0 1px 2px rgba(18,16,14,.04), 0 14px 30px -20px rgba(18,16,14,.3);
+}
+.xp-empty p { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: #12100e; }
+.xp-empty span { display: block; max-width: 62ch; font-size: 13px; line-height: 1.65; color: #8a847c; }
+.xp-empty b { color: #57534e; }
+
+@media (max-width: 860px) {
+  #xp-bar { flex-wrap: wrap; gap: 10px; padding: 74px 16px 14px; }
+  #xp-inner { padding: 0 16px 60px; overflow-x: auto; }
+  .xp-sheet { min-width: 1000px; }
+}
+
 /* ---- People: one roster, everyone, no board navigation ---- */
 #people-view { position: absolute; inset: 0; display: none; overflow: auto; background: #f6f5f3; }
 #people-view.active { display: block; }
@@ -6092,9 +6233,26 @@ body.plays-mode .board { display: none !important; }
     updatedAt: number;
   }
 
+  /* One belief the plan rests on, and the cheapest way to find out it is
+     wrong. Cost and speed are what decide the order they get run in, so
+     they are stored as a three-step scale rather than free text - a row
+     you cannot sort by is a row you never act on. */
+  interface Experiment {
+    id: string;
+    name: string;
+    assumption: string;
+    customers: string;
+    cost: 'low' | 'medium' | 'high';
+    speed: 'fast' | 'medium' | 'slow';
+    status: 'planned' | 'running' | 'right' | 'wrong';
+    createdAt: number;
+    updatedAt?: number;
+  }
+
   interface State {
     notes: Note[];
     goals?: Goal[];
+    experiments?: Experiment[];
     passiveTarget?: PassiveTarget;
     props?: Prop[];
     arrows?: Arrow[];
@@ -6221,7 +6379,7 @@ body.plays-mode .board { display: none !important; }
   }
 
   function emptyState(): State {
-    return { notes: [], nextZIndex: 1, boardTitles: [...DEFAULT_TITLES], props: [], arrows: [], goals: [], boardLabels: [], plays: [], deals: [], scripts: [], sales: [], tombs: [] };
+    return { notes: [], nextZIndex: 1, boardTitles: [...DEFAULT_TITLES], props: [], arrows: [], goals: [], experiments: [], boardLabels: [], plays: [], deals: [], scripts: [], sales: [], tombs: [] };
   }
 
   /* Any blob becoming `state` goes through here. Older projects predate
@@ -6237,6 +6395,7 @@ body.plays-mode .board { display: none !important; }
       props: Array.isArray(raw.props) ? raw.props : [],
       arrows: Array.isArray(raw.arrows) ? raw.arrows : [],
       goals: Array.isArray(raw.goals) ? raw.goals : [],
+      experiments: Array.isArray(raw.experiments) ? raw.experiments : [],
       plays: Array.isArray(raw.plays) ? raw.plays : [],
       deals: Array.isArray(raw.deals) ? raw.deals : [],
       scripts: Array.isArray(raw.scripts) ? raw.scripts : [],
@@ -6257,6 +6416,8 @@ body.plays-mode .board { display: none !important; }
       if (force || viewDirty.goals) { renderGoals(); viewDirty.goals = false; }
     } else if (viewMode === 'list') {
       if (force || viewDirty.list) { renderList(); viewDirty.list = false; }
+    } else if (viewMode === 'experiments') {
+      renderExperiments();
     } else if (viewMode === 'plays') {
       renderPlaysView();
     } else if (viewMode === 'opps') {
@@ -6282,7 +6443,7 @@ body.plays-mode .board { display: none !important; }
      later - plays, email templates, props, arrows, board labels - was simply
      never read, and a device would sit there insisting it had none. Keys are
      discovered rather than listed, so a new one works without touching this. */
-  const ID_COLLECTIONS = ['notes', 'goals', 'props', 'arrows', 'boardLabels', 'plays', 'deals', 'scripts', 'sales'];
+  const ID_COLLECTIONS = ['notes', 'goals', 'experiments', 'props', 'arrows', 'boardLabels', 'plays', 'deals', 'scripts', 'sales'];
 
   /* How recently an item was touched. Only notes ever carried updatedAt, so
      for every other collection this used to compare 0 against 0 - meaning the
@@ -8056,9 +8217,9 @@ body.plays-mode .board { display: none !important; }
     save();
     refreshView(true);
   }
-  type ViewMode = 'goals' | 'people' | 'plays' | 'tasks' | 'list' | 'opps' | 'deals' | 'sales' | 'funnel' | 'scripts';
+  type ViewMode = 'goals' | 'experiments' | 'people' | 'plays' | 'tasks' | 'list' | 'opps' | 'deals' | 'sales' | 'funnel' | 'scripts';
   // list still works, it just no longer earns a place in the nav
-  const VIEW_MODES: ViewMode[] = ['sales', 'goals', 'funnel', 'opps', 'deals', 'plays', 'tasks', 'people', 'scripts'];
+  const VIEW_MODES: ViewMode[] = ['sales', 'goals', 'experiments', 'funnel', 'opps', 'deals', 'plays', 'tasks', 'people', 'scripts'];
   let viewMode: ViewMode = 'tasks';
 
   function getGoals(): Goal[] {
@@ -8070,6 +8231,7 @@ body.plays-mode .board { display: none !important; }
     viewMode = mode;
     localStorage.setItem(VIEW_MODE_KEY, mode);
     document.body.classList.toggle('goals-mode', mode === 'goals');
+    document.body.classList.toggle('experiments-mode', mode === 'experiments');
     document.body.classList.toggle('list-mode', mode === 'list');
     document.body.classList.toggle('plays-mode', mode === 'plays');
     document.body.classList.toggle('people-mode', mode === 'people');
@@ -8087,6 +8249,7 @@ body.plays-mode .board { display: none !important; }
 
     document.getElementById('plays-view')?.classList.toggle('active', mode === 'plays');
     document.getElementById('goals-view')?.classList.toggle('active', mode === 'goals');
+    document.getElementById('experiments-view')?.classList.toggle('active', mode === 'experiments');
     document.getElementById('list-view')?.classList.toggle('active', mode === 'list');
     document.querySelectorAll('.mode-btn').forEach(b => {
       b.classList.toggle('active', (b as HTMLElement).dataset.mode === mode);
@@ -9382,6 +9545,175 @@ body.plays-mode .board { display: none !important; }
       });
     });
   }
+
+  // ============ EXPERIMENTS ============
+  /* The sheet of things being proved wrong. Every row is edited where it
+     sits: the three phrases are contenteditable, the three pills step to
+     their next value on a click. Nothing here opens a dialog, and nothing
+     is computed from anything else, so a save never redraws the row you
+     are typing into. */
+
+  const XP_COST: Experiment['cost'][] = ['low', 'medium', 'high'];
+  const XP_SPEED: Experiment['speed'][] = ['fast', 'medium', 'slow'];
+  const XP_STATUS: Experiment['status'][] = ['planned', 'running', 'right', 'wrong'];
+  const XP_CYCLE: Record<string, string[]> = { cost: XP_COST, speed: XP_SPEED, status: XP_STATUS };
+
+  const XP_LABEL: Record<string, string> = {
+    low: 'Low', medium: 'Medium', high: 'High',
+    fast: 'Fast', slow: 'Slow',
+    planned: 'Planned', running: 'Running', right: 'Proved right', wrong: 'Proved wrong',
+  };
+  /* Cheap and fast read the same way whichever column they are in, so the
+     tone is keyed off the value rather than the field. */
+  const XP_TONE: Record<string, string> = {
+    low: 'good', fast: 'good', right: 'good',
+    medium: 'mid', running: 'mid',
+    high: 'bad', slow: 'bad',
+    planned: 'flat', wrong: 'ink',
+  };
+
+  function getExperiments(): Experiment[] {
+    if (!state.experiments) state.experiments = [];
+    return state.experiments;
+  }
+
+  const xpAnswered = (x: Experiment) => x.status === 'right' || x.status === 'wrong';
+
+  function addExperiment() {
+    const x: Experiment = {
+      id: `xp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: '', assumption: '', customers: '',
+      cost: 'low', speed: 'fast', status: 'planned',
+      createdAt: Date.now(),
+    };
+    getExperiments().push(x);
+    save();
+    renderExperiments();
+    (document.querySelector(`[data-xp="name"][data-id="${x.id}"]`) as HTMLElement)?.focus();
+  }
+
+  function deleteExperiment(id: string) {
+    const x = getExperiments().find(e => e.id === id);
+    if (!x) return;
+    const named = (x.name || '').trim();
+    // only ask about a row with something in it; a blank one is a slip
+    if ((named || (x.assumption || '').trim()) && !confirm(`Delete "${named || 'this experiment'}"?`)) return;
+    tombstone(id);
+    state.experiments = getExperiments().filter(e => e.id !== id);
+    save();
+    renderExperiments();
+  }
+
+  function commitExperimentField(el: HTMLElement) {
+    const x = getExperiments().find(e => e.id === el.dataset.id);
+    if (!x) return;
+    const field = el.dataset.xp as 'name' | 'assumption' | 'customers';
+    const text = (el.innerText || '').replace(/\s+$/, '');
+    if ((x[field] || '') === text) return;
+    x[field] = text;
+    save();
+  }
+
+  /* Step a pill to its next setting. The row is repainted in place rather
+     than the whole sheet, so the click does not scroll away under you. */
+  function cycleExperimentField(id: string, field: 'cost' | 'speed' | 'status') {
+    const x = getExperiments().find(e => e.id === id);
+    if (!x) { renderExperiments(); return; }
+    const ring = XP_CYCLE[field];
+    const next = ring[(ring.indexOf(x[field]) + 1) % ring.length];
+    (x as any)[field] = next;
+    save();
+
+    const btn = document.querySelector(`.xp-pill[data-cycle="${id}"][data-field="${field}"]`) as HTMLElement | null;
+    if (btn) {
+      btn.className = `xp-pill is-${XP_TONE[next]}`;
+      btn.textContent = XP_LABEL[next];
+    }
+    document.querySelector(`.xp-sheet tr[data-id="${id}"]`)?.classList.toggle('is-answered', xpAnswered(x));
+    renderExperimentCount();
+  }
+
+  function renderExperimentCount() {
+    const el = document.getElementById('xp-count');
+    if (!el) return;
+    const xs = getExperiments();
+    const running = xs.filter(x => x.status === 'running').length;
+    const answered = xs.filter(xpAnswered).length;
+    el.textContent = xs.length ? `${running} running · ${answered} of ${xs.length} answered` : '';
+  }
+
+  const xpPillHtml = (x: Experiment, field: 'cost' | 'speed' | 'status') =>
+    `<button type="button" class="xp-pill is-${XP_TONE[x[field]]}" data-cycle="${x.id}" data-field="${field}" title="Click to change">${XP_LABEL[x[field]]}</button>`;
+
+  const xpCellHtml = (x: Experiment, field: 'name' | 'assumption' | 'customers', ph: string) =>
+    `<td class="xp-cell ${field === 'name' ? 'is-name' : ''}"><div contenteditable="true" spellcheck="false"
+        data-id="${x.id}" data-xp="${field}" data-ph="${ph}">${escapeHtml(x[field] || '')}</div></td>`;
+
+  function experimentRowHtml(x: Experiment, i: number): string {
+    return `
+      <tr data-id="${x.id}" class="${xpAnswered(x) ? 'is-answered' : ''}">
+        <td class="xp-num">${i + 1}</td>
+        ${xpCellHtml(x, 'name', 'Name the test')}
+        ${xpCellHtml(x, 'assumption', 'The belief it would break')}
+        ${xpCellHtml(x, 'customers', 'Who it is run on')}
+        <td class="xp-pick">${xpPillHtml(x, 'cost')}</td>
+        <td class="xp-pick">${xpPillHtml(x, 'speed')}</td>
+        <td class="xp-pick">${xpPillHtml(x, 'status')}</td>
+        <td class="xp-end"><button class="xp-del" data-del="${x.id}" title="Delete" aria-label="Delete experiment">&times;</button></td>
+      </tr>`;
+  }
+
+  function renderExperiments() {
+    const root = document.getElementById('xp-inner');
+    if (!root) return;
+    const xs = getExperiments();
+    renderExperimentCount();
+
+    if (!xs.length) {
+      root.innerHTML = `
+        <div class="xp-empty">
+          <p>No experiments yet.</p>
+          <span>An experiment names one belief the plan rests on and the cheapest way to find out
+          it is wrong. <b>Cost</b> and <b>speed</b> decide what gets run first; <b>status</b> is only
+          ever planned, running, or answered.</span>
+        </div>`;
+      return;
+    }
+
+    root.innerHTML = `
+      <table class="xp-sheet">
+        <thead>
+          <tr>
+            <th class="xp-num"></th>
+            <th class="is-name">Experiment</th>
+            <th>Assumption tested</th>
+            <th class="is-who">Customers</th>
+            <th class="is-pick">Cost</th>
+            <th class="is-pick">Speed</th>
+            <th class="is-status">Status</th>
+            <th class="xp-end"></th>
+          </tr>
+        </thead>
+        <tbody>${xs.map(experimentRowHtml).join('')}</tbody>
+      </table>`;
+
+    root.querySelectorAll('[data-xp]').forEach(el => {
+      el.addEventListener('blur', () => commitExperimentField(el as HTMLElement));
+      el.addEventListener('keydown', e => {
+        const ev = e as KeyboardEvent;
+        // a cell is a phrase, not a paragraph: Enter finishes it
+        if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); (el as HTMLElement).blur(); }
+      });
+    });
+    root.querySelectorAll('[data-cycle]').forEach(b => b.addEventListener('click', () => {
+      const el = b as HTMLElement;
+      cycleExperimentField(el.dataset.cycle!, el.dataset.field as 'cost' | 'speed' | 'status');
+    }));
+    root.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () =>
+      deleteExperiment((b as HTMLElement).dataset.del!)));
+  }
+
+  document.getElementById('add-experiment')?.addEventListener('click', addExperiment);
 
   // ============ SCRIPTS ============
   /* Moments down the left, the words at reading size on the right. Which
@@ -11520,6 +11852,10 @@ body.plays-mode .board { display: none !important; }
     }
     if (viewMode === 'goals') {
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); addGoal(); }
+      return;
+    }
+    if (viewMode === 'experiments') {
+      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); addExperiment(); }
       return;
     }
     if (viewMode === 'list') return;
